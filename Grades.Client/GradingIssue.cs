@@ -1,4 +1,4 @@
-﻿
+
 using System.ComponentModel.DataAnnotations;
 using System.Text.Json.Serialization;
 
@@ -15,8 +15,30 @@ namespace Grades
         public int Percentage { get; set; }
         public bool Locked { get; set; }
 
-        [JsonConstructor] 
-        public GradingIssue() 
+        /// <summary>
+        /// Optional persisted child configuration. Null or empty means this is a single grading item.
+        /// Child grades are transient and belong in grade input models, not here.
+        /// </summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public List<GradingSubItem>? SubItems { get; set; }
+
+        [JsonIgnore]
+        public GradingIssueMode Mode => SubItems is { Count: > 0 }
+            ? GradingIssueMode.Split
+            : GradingIssueMode.Single;
+
+        /// <summary>Whether the child configuration satisfies the minimum split size.</summary>
+        [JsonIgnore]
+        public bool HasValidSplit => SubItems is { Count: >= 2 };
+
+        /// <summary>Derived relative percentage for each child; no child weights are persisted.</summary>
+        [JsonIgnore]
+        public decimal? EqualSubItemWeight => SubItems is { Count: > 0 }
+            ? 100m / SubItems.Count
+            : null;
+
+        [JsonConstructor]
+        public GradingIssue()
         {
             Name = "";
         }
@@ -27,12 +49,23 @@ namespace Grades
                    Id.Equals(issue.Id) &&
                    Name == issue.Name &&
                    Percentage == issue.Percentage &&
-                   Locked == issue.Locked;
+                   Locked == issue.Locked &&
+                   (SubItems ?? []).SequenceEqual(issue.SubItems ?? []);
         }
 
         public override int GetHashCode()
         {
-            return HashCode.Combine(Id, Name, Percentage, Locked);
+            var hash = new HashCode();
+            hash.Add(Id);
+            hash.Add(Name);
+            hash.Add(Percentage);
+            hash.Add(Locked);
+            if (SubItems is not null)
+            {
+                foreach (var subItem in SubItems)
+                    hash.Add(subItem);
+            }
+            return hash.ToHashCode();
         }
 
         public static bool operator ==(GradingIssue? left, GradingIssue? right)
@@ -44,5 +77,24 @@ namespace Grades
         {
             return !(left == right);
         }
+    }
+
+    public enum GradingIssueMode
+    {
+        Single,
+        Split
+    }
+
+    /// <summary>Persisted configuration for one child of a split grading item.</summary>
+    public class GradingSubItem
+    {
+        public Guid Id { get; set; }
+
+        [Required(ErrorMessage = "Kuvaus tarvitaan")]
+        public string Description { get; set; } = "";
+
+        public override bool Equals(object? obj) => obj is GradingSubItem item && Id == item.Id && Description == item.Description;
+
+        public override int GetHashCode() => HashCode.Combine(Id, Description);
     }
 }

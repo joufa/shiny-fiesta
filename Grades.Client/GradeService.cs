@@ -1,18 +1,24 @@
-﻿using System.Globalization;
+using System.Globalization;
 using System.Text;
 
 namespace Grades
 {
     public record GradeResponse(string WeightedGrade, string RegularGrade, AverageCalculations Calculations);
     public record AverageCalculations(string WeightedAverageCalculation, string AvegrageCalculation);
+    public enum GradeAssessmentStatus { Empty, Incomplete, Complete, Invalid }
+    public record GradeAssessmentResult(GradeAssessmentStatus Status, GradeResponse? Grade, int CompletedItems, int TotalItems, int IncludedWeight);
 
     public class GradeInputModel
     {
         public string Label { get; }
         public int Percentage { get; }
+        public Guid Id { get; set; }
         
         [CustomNumberValidation]
         public string Rating { get; set; } = "";
+
+        /// <summary>Transient child inputs; a non-empty list makes this a split item.</summary>
+        public List<GradeInputModel>? SubItems { get; set; }
 
         public GradeInputModel(string label, int percentage)
         {
@@ -29,6 +35,8 @@ namespace Grades
         public ValidateResult ValidateCollection(List<GradingIssue> gradingIssues);
 
         public GradeResponse GetGrade(List<GradeInputModel> grades);
+        public decimal? GetCalculatedParentGrade(GradeInputModel item);
+        public GradeAssessmentResult GetAssessmentResult(List<GradeInputModel> grades);
     }
 
     public class GradeService : IGradeService
@@ -64,25 +72,12 @@ namespace Grades
             {
                 return new ValidateResult(false, "Painokertoimet tulee olla yhteensä 100");
             }
-            
             return new ValidateResult(true, null);
+            
         }
 
         private bool IsTotalPercetageAHundred(IEnumerable<int> percerages) => percerages.Sum() == 100;
         
-        private static decimal ConvertStringToDecimal(string input)
-        {
-            // Replace the comma with a dot and parse as a decimal
-            if (decimal.TryParse(input.Replace(',', '.'), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out decimal result))
-            {
-                return result;
-            }
-            else
-            {
-                throw new ArgumentException("Invalid decimal string format.");
-            }
-        }
-       
         private (decimal, decimal, AverageCalculations) CalculateWeightedAverage(List<GradeInputModel> items)
         {
             if (items == null || items.Count == 0)
@@ -90,16 +85,22 @@ namespace Grades
                 throw new ArgumentException("The list of items is null or empty.");
             }
 
-            var weightedResult = _averageCalculator.CalculateWeightedAverage(items.Select(x => new AverageCalculationParameters()
+            var calculatedItems = items.Select(item => new
             {
-                Value = ConvertStringToDecimal(x.Rating),
+                item.Percentage,
+                Value = GetItemGrade(item)
+            }).ToList();
+
+            var weightedResult = _averageCalculator.CalculateWeightedAverage(calculatedItems.Select(x => new AverageCalculationParameters()
+            {
+                Value = x.Value,
                 Weight = x.Percentage,
             })
                 .ToList());
 
-            var regularResult = _averageCalculator.CalculateAverage(items.Select(x => new AverageCalculationParameters()
+            var regularResult = _averageCalculator.CalculateAverage(calculatedItems.Select(x => new AverageCalculationParameters()
             {
-                Value = ConvertStringToDecimal(x.Rating),
+                Value = x.Value,
             })
                .ToList());
 
@@ -107,6 +108,25 @@ namespace Grades
             var roundedRegularAverage = RoundWeightedAverage(regularResult.AverageResult, 0.25m);
             return (roundedAverage, roundedRegularAverage, new AverageCalculations(weightedResult.CalculationProcess, regularResult.CalculationProcess));
         }
+
+        private decimal GetItemGrade(GradeInputModel item)
+        {
+            if (item.SubItems is not { Count: > 0 }) return GradeParser.Parse(item.Rating);
+            return GetCalculatedParentGrade(item) ?? throw new InvalidOperationException($"Split grading item '{item.Label}' has no completed sub-item grades.");
+        }
+
+        public decimal? GetCalculatedParentGrade(GradeInputModel item)
+        {
+            if (item.SubItems is not { Count: > 0 }) return null;
+            var completedGrades = item.SubItems
+                .Where(subItem => !string.IsNullOrWhiteSpace(subItem.Rating))
+                .Select(subItem => ParseAndValidate(subItem.Rating))
+                .ToList();
+            if (completedGrades.Count == 0) return null;
+            return _averageCalculator.CalculateAverage(completedGrades.Select(value => new AverageCalculationParameters { Value = value }).ToList()).AverageResult;
+        }
+
+        private static decimal ParseAndValidate(string rating) => GradeParser.Parse(rating);
 
         private static decimal RoundWeightedAverage(decimal weightedAverage, decimal precision)
         {
@@ -119,6 +139,40 @@ namespace Grades
             string weightedGrade = ConvertToLetterFormat(average.Item1);
             string regularGrade = ConvertToLetterFormat(average.Item2);
             return new GradeResponse(weightedGrade, regularGrade, average.Item3);
+        }
+
+        public GradeAssessmentResult GetAssessmentResult(List<GradeInputModel> grades)
+        {
+            var completed = 0;
+            var included = new List<(int Weight, decimal Value)>();
+            foreach (var item in grades)
+            {
+                if (item.SubItems is { Count: > 0 })
+                {
+                    var nonEmpty = item.SubItems.Where(child => !string.IsNullOrWhiteSpace(child.Rating)).ToList();
+                    var childGrades = nonEmpty.Select(child => GradeParser.Parse(child.Rating)).ToList();
+                    if (childGrades.Count > 0)
+                    {
+                        var parent = _averageCalculator.CalculateAverage(childGrades.Select(value => new AverageCalculationParameters { Value = value }).ToList()).AverageResult;
+                        included.Add((item.Percentage, parent));
+                    }
+                    if (childGrades.Count == item.SubItems.Count) completed++;
+                }
+                else if (!string.IsNullOrWhiteSpace(item.Rating))
+                {
+                    included.Add((item.Percentage, GradeParser.Parse(item.Rating)));
+                    completed++;
+                }
+            }
+
+            if (included.Count == 0)
+                return new GradeAssessmentResult(GradeAssessmentStatus.Empty, null, 0, grades.Count, 0);
+
+            var weighted = _averageCalculator.CalculateWeightedAverage(included.Select(x => new AverageCalculationParameters { Value = x.Value, Weight = x.Weight }).ToList());
+            var regular = _averageCalculator.CalculateAverage(included.Select(x => new AverageCalculationParameters { Value = x.Value }).ToList());
+            var response = new GradeResponse(ConvertToLetterFormat(RoundWeightedAverage(weighted.AverageResult, 0.25m)), ConvertToLetterFormat(RoundWeightedAverage(regular.AverageResult, 0.25m)), new AverageCalculations(weighted.CalculationProcess, regular.CalculationProcess));
+            var isComplete = completed == grades.Count;
+            return new GradeAssessmentResult(isComplete ? GradeAssessmentStatus.Complete : GradeAssessmentStatus.Incomplete, response, completed, grades.Count, included.Sum(x => x.Weight));
         }
 
         static string ConvertToLetterFormat(decimal roundedWeightedAverage)

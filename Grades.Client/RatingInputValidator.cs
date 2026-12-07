@@ -1,5 +1,4 @@
 ﻿using System.ComponentModel.DataAnnotations;
-using System.Globalization;
 
 namespace Grades
 {
@@ -18,47 +17,15 @@ namespace Grades
                 return new ValidationResult("Arvosanan tulee olla numero.");
             }
 
-            if (IsValidNumber(stringValue))
+            if (GradeParser.TryParse(stringValue, out _))
             {
                 return ValidationResult.Success;
             }
             else
             {
-                return new ValidationResult("Anna arvosana väliltä 4–10. Desimaaliosan tulee olla 25, 50 tai 75, esimerkiksi 8,5.");
+                return new ValidationResult(GradeParser.ErrorMessage);
             }
         }
 
-        private static bool IsValidNumber(string input)
-        {
-            input = input.Replace(',', '.');
-            // Try parsing the input as a decimal
-            if (decimal.TryParse(input, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out decimal number))
-            {
-                var integerPart = (int)number;
-                decimal fractionalPart = number % 1;
-
-                bool isIntergerOk = false;
-
-                // Check if the decimal is within the range 4-10
-                if (integerPart >= 4 && integerPart <= 10)
-                {
-                    isIntergerOk = true;
-                }
-
-                if (isIntergerOk && fractionalPart == 0)
-                {
-                    return true;
-                }
-
-                if (integerPart == 10 && fractionalPart != 0)
-                {
-                    return false;
-                }
-
-                return isIntergerOk && (fractionalPart == 0.25m || fractionalPart == 0.50m || fractionalPart == 0.75m);
-            }
-
-            return false;
-        }
     }
 }

@@ -12,20 +12,10 @@
 else
 {
     <main class="grade-page" aria-labelledby="grade-title">
-        <header class="grade-header">
-            <div>
-                <h1 id="grade-title">Arvosanat</h1>
-                <p>Syötä arvosana jokaiseen arviointikohteeseen. Painoarvo vaikuttaa painotettuun keskiarvoon.</p>
-            </div>
-        </header>
-
+        <header class="grade-header"><div><h1 id="grade-title">Arvosanat</h1><p>Syötä arvosana arviointikohteisiin. Painoarvo vaikuttaa painotettuun keskiarvoon.</p></div></header>
         @if (_gradeInputCollection.Items.Count == 0)
         {
-            <section class="grade-empty" role="status">
-                <h2>Arviointikohteita ei ole</h2>
-                <p>Lisää arviointikohteet ja niiden painoarvot asetuksissa ennen arvosanojen laskemista.</p>
-                <a class="btn btn-secondary" href="/settings">Avaa asetukset</a>
-            </section>
+            <section class="grade-empty" role="status"><h2>Arviointikohteita ei ole</h2><p>Lisää arviointikohteet ja niiden painoarvot asetuksissa ennen arvosanojen laskemista.</p><a class="btn btn-secondary" href="/settings">Avaa asetukset</a></section>
         }
         else
         {
@@ -33,53 +23,41 @@ else
                 <section class="grade-entry" aria-labelledby="entry-title">
                     <h2 id="entry-title">Arviointikohteet</h2>
                     <p class="grade-hint" id="grade-hint">Arvosanat 4–10. Desimaalit hyväksytään pilkulla tai pisteellä, esimerkiksi 8,5.</p>
-
-                    <EditForm EditContext="_ctx" OnSubmit="OnCalculate" FormName="grade-input">
-                        <DataAnnotationsValidator />
-                        <div class="grade-columns" aria-hidden="true">
-                            <span>Arviointikohde</span><span>Painoarvo</span><span>Arvosana</span>
-                        </div>
+                    <EditForm EditContext="_ctx" FormName="grade-input">
+                        <div class="grade-columns" aria-hidden="true"><span>Arviointikohde</span><span>Painoarvo</span><span>Arvosana</span></div>
                         <div class="grade-rows">
+                            @{ var inputReferenceIndex = 0; }
                             @for (var index = 0; index < _gradeInputCollection.Items.Count; index++)
                             {
-                                var item = _gradeInputCollection.Items[index];
-                                var inputId = $"grade-{index}";
-                                <div class="grade-row" @key="item">
-                                    <label class="grade-item-label" for="@inputId">@item.Label</label>
-                                    <span class="grade-weight">@item.Percentage&nbsp;%</span>
-                                    <div class="grade-value-field">
-                                        <InputText id="@inputId" class="form-control" @bind-Value="item.Rating" aria-describedby="grade-hint" inputmode="decimal" autocomplete="off" />
-                                        <ValidationMessage For="@(() => item.Rating)" />
-                                    </div>
-                                </div>
+                                var item = _gradeInputCollection.Items[index]; var inputId = $"grade-{index}";
+                                @if (item.SubItems is { Count: > 0 })
+                                {
+                                    <div class="grade-row grade-parent-row" @key="item.Id"><span class="grade-item-label">@item.Label <span class="grade-progress">@GetProgress(item)</span></span><span class="grade-weight">@item.Percentage&nbsp;%</span><div class="grade-value-field"><output class="grade-parent-average" aria-label="Laskettu keskiarvo: @item.Label">@FormatParentAverage(item)</output></div></div>
+                                    @foreach (var child in item.SubItems)
+                                    {
+                                        var childInputId = $"child-{child.Id:N}";
+                                        <div class="grade-row grade-child-row" @key="child.Id"><label class="grade-item-label" for="@childInputId">@child.Label</label><span class="grade-weight" aria-hidden="true"></span><div class="grade-value-field"><input @ref="_inputReferences[inputReferenceIndex++]" id="@childInputId" class="form-control" value="@child.Rating" @oninput="e => OnRatingChanged(child, item, e.Value?.ToString() ?? string.Empty)" aria-describedby="grade-hint" inputmode="decimal" autocomplete="off" /><ValidationMessage For="@(() => child.Rating)" /></div></div>
+                                    }
+                                }
+                                else
+                                {
+                                    <div class="grade-row" @key="item.Id"><label class="grade-item-label" for="@inputId">@item.Label</label><span class="grade-weight">@item.Percentage&nbsp;%</span><div class="grade-value-field"><input @ref="_inputReferences[inputReferenceIndex++]" id="@inputId" class="form-control" value="@item.Rating" @oninput="e => OnRatingChanged(item, item, e.Value?.ToString() ?? string.Empty)" aria-describedby="grade-hint" inputmode="decimal" autocomplete="off" /><ValidationMessage For="@(() => item.Rating)" /></div></div>
+                                }
                             }
                         </div>
-                        @if (_showValidationFeedback && !_isGradeVisible)
-                        {
-                            <p class="grade-feedback" role="alert">@ValidationFeedback</p>
-                        }
-                        <div class="grade-actions">
-                            <button class="btn btn-primary" type="submit">Laske arvosana</button>
-                            <button class="btn btn-secondary" type="button" @onclick="OnReset">Tyhjennä arvosanat</button>
-                        </div>
+                        <div class="grade-actions"><button class="btn btn-secondary" type="button" @onclick="OnReset">Tyhjennä arvosanat</button></div>
                     </EditForm>
                 </section>
-
-                <section class="grade-result" aria-labelledby="result-title" aria-live="polite">
-                    <h2 id="result-title">Laskettu tulos</h2>
-                    @if (_isGradeVisible && _grade is not null)
+                <section class="grade-result @StatusClass" aria-labelledby="result-title" aria-live="polite">
+                    <h2 id="result-title">Laskettu tulos</h2><p class="result-status">@StatusLabel</p>
+                    @if (_assessment?.Grade is { } grade)
                     {
-                        <div class="result-primary">
-                            <span>Painotettu arvosana</span>
-                            <strong>@_grade.WeightedGrade</strong>
-                        </div>
-                        <p class="result-calculation">Painotettu keskiarvo: @_grade.Calculations.WeightedAverageCalculation</p>
-                        <p class="result-regular">Ilman painotuksia <strong>@_grade.RegularGrade</strong></p>
+                        <div class="result-primary"><span>Painotettu arvosana</span><strong>@grade.WeightedGrade</strong></div>
+                        <p class="result-calculation">Painotettu keskiarvo: @grade.Calculations.WeightedAverageCalculation</p><p class="result-regular">Ilman painotuksia <strong>@grade.RegularGrade</strong></p>
+                        <p class="result-progress">@_assessment.CompletedItems/@_assessment.TotalItems arvioitu</p><p class="result-progress">Arvioinnista @FormatPercent(_assessment.IncludedWeight) % painoarvosta mukana</p>
                     }
-                    else
-                    {
-                        <p class="result-placeholder">Tulos näkyy tässä, kun olet syöttänyt kaikki arvosanat ja valinnut Laske arvosana.</p>
-                    }
+                    else if (_assessment?.Status == GradeAssessmentStatus.Invalid) { <p class="grade-feedback" role="alert">@_errorMessage</p> }
+                    else { <p class="result-placeholder">Syötä arvosana nähdäksesi lasketun tuloksen.</p> }
                 </section>
             </div>
         }
@@ -89,21 +67,40 @@ else
 @code {
     private bool _isLoading = true;
     private GradeInputCollection _gradeInputCollection = new([]);
-    private bool _isGradeVisible;
-    private bool _showValidationFeedback;
     private EditContext? _ctx;
-    private GradeResponse? _grade;
-
-    private string ValidationFeedback => _ctx?.GetValidationMessages().Any() == true
-        ? "Tarkista arvosanat: korjaa virheelliset arvot ja täytä jokainen arviointikohde."
-        : "Syötä arvosana jokaiseen arviointikohteeseen ennen laskemista.";
+    private ValidationMessageStore? _validationMessages;
+    private GradeAssessmentResult? _assessment;
+    private string? _errorMessage;
+    private ElementReference[] _inputReferences = [];
+    private bool _focusAfterReset;
+    private string StatusClass => _assessment?.Status switch { GradeAssessmentStatus.Incomplete => "incomplete", GradeAssessmentStatus.Complete => "complete", GradeAssessmentStatus.Invalid => "invalid", _ => "empty" };
+    private string StatusLabel => _assessment?.Status switch { GradeAssessmentStatus.Incomplete => "Alustava arvosana", GradeAssessmentStatus.Complete => "Lopullinen arvosana", GradeAssessmentStatus.Invalid => "Tarkista arvosanat", _ => "Ei arvosanoja" };
 
     protected override async Task OnInitializedAsync()
     {
         var issues = await _localStorage.GetGradingIssues();
-        _gradeInputCollection = new(issues.Select(x => new GradeInputModel(x.Name, x.Percentage)).ToArray());
-        _ctx = new EditContext(_gradeInputCollection);
-        _isLoading = false;
+        _gradeInputCollection = new(issues.Select(x => new GradeInputModel(x.Name, x.Percentage) { Id = x.Id, SubItems = x.SubItems?.Select(child => new GradeInputModel(child.Description, 0) { Id = child.Id }).ToList() }).ToArray());
+        _inputReferences = new ElementReference[_gradeInputCollection.Items.Sum(item => item.SubItems is { Count: > 0 } ? item.SubItems.Count : 1)];
+        _ctx = new EditContext(_gradeInputCollection); _validationMessages = new ValidationMessageStore(_ctx);
+        _assessment = new GradeAssessmentResult(GradeAssessmentStatus.Empty, null, 0, _gradeInputCollection.Items.Count, 0); _isLoading = false;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_focusAfterReset) return;
+        _focusAfterReset = false;
+
+        foreach (var item in _gradeInputCollection.Items)
+        {
+            var inputIndex = _gradeInputCollection.Items.TakeWhile(candidate => candidate != item).Sum(candidate => candidate.SubItems is { Count: > 0 } ? candidate.SubItems.Count : 1);
+            var candidates = item.SubItems is { Count: > 0 } ? item.SubItems : [item];
+            foreach (var _ in candidates)
+            {
+                var input = _inputReferences[inputIndex++];
+                await input.FocusAsync();
+                return;
+            }
+        }
     }
 
     private class GradeInputCollection
@@ -114,27 +111,30 @@ else
 
     private void OnReset()
     {
-        foreach (var item in _gradeInputCollection.Items)
-        {
-            item.Rating = string.Empty;
-        }
-        _ctx = new EditContext(_gradeInputCollection);
-        _isGradeVisible = false;
-        _showValidationFeedback = false;
-        _grade = null;
+        foreach (var item in _gradeInputCollection.Items) { item.Rating = string.Empty; if (item.SubItems is not null) foreach (var child in item.SubItems) child.Rating = string.Empty; }
+        _validationMessages?.Clear(); _ctx?.NotifyValidationStateChanged();
+        _assessment = new GradeAssessmentResult(GradeAssessmentStatus.Empty, null, 0, _gradeInputCollection.Items.Count, 0); _errorMessage = null;
+        _focusAfterReset = true;
     }
 
-    private void OnCalculate(EditContext context)
+    private void OnRatingChanged(GradeInputModel changed, GradeInputModel parent, string value)
     {
-        _showValidationFeedback = true;
-        if (!context.Validate())
+        changed.Rating = value;
+        if (_ctx is not null && _validationMessages is not null)
         {
-            _isGradeVisible = false;
-            _grade = null;
-            return;
+            var field = new FieldIdentifier(changed, nameof(changed.Rating)); _validationMessages.Clear(field);
+            if (!string.IsNullOrWhiteSpace(value))
+            {
+                var result = new CustomNumberValidationAttribute().GetValidationResult(value, new ValidationContext(changed));
+                if (result != ValidationResult.Success) _validationMessages.Add(field, result?.ErrorMessage ?? "Tarkista arvosana.");
+            }
+            _ctx.NotifyValidationStateChanged();
         }
-
-        _grade = _gradeService.GetGrade(_gradeInputCollection.Items);
-        _isGradeVisible = true;
+        try { _assessment = _gradeService.GetAssessmentResult(_gradeInputCollection.Items); _errorMessage = null; }
+        catch (ArgumentException) { _assessment = new GradeAssessmentResult(GradeAssessmentStatus.Invalid, null, 0, _gradeInputCollection.Items.Count, 0); _errorMessage = $"Tarkista arvosana kohdassa {changed.Label}. Käytä arvosanaa 4–10."; }
     }
+
+    private string GetProgress(GradeInputModel item) => $"{item.SubItems?.Count(child => !string.IsNullOrWhiteSpace(child.Rating)) ?? 0}/{item.SubItems?.Count ?? 0} arvioitu";
+    private string FormatParentAverage(GradeInputModel item) { try { return _gradeService.GetCalculatedParentGrade(item)?.ToString("0.##", System.Globalization.CultureInfo.GetCultureInfo("fi-FI")) ?? "—"; } catch (ArgumentException) { return "—"; } }
+    private static string FormatPercent(int value) => value.ToString(System.Globalization.CultureInfo.GetCultureInfo("fi-FI"));
 }

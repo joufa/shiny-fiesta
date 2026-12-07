@@ -1,0 +1,5 @@
+[
+  {"Id":"00000000-0000-0000-0000-000000000001","Name":"Matematiikka","Percentage":50,"Locked":true},
+  {"Id":"00000000-0000-0000-0000-000000000002","Name":"Fysiikka","Percentage":30,"Locked":false},
+  {"Id":"00000000-0000-0000-0000-000000000003","Name":"Kemian koe","Percentage":20,"Locked":true}
+]

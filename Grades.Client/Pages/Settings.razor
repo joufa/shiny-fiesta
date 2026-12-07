@@ -1,6 +1,8 @@
 @page "/settings"
 @inject IStorageService _localStorage
 @inject IGradeService _gradeService
+@inject IGuidService _guidService
+@inject Microsoft.JSInterop.IJSRuntime _jsRuntime
 
 <PageTitle>Asetukset</PageTitle>
 
@@ -41,9 +43,46 @@
                     {
                         <button class="btn btn-secondary btn-sm" type="button" @onclick="() => ToggleLock(item)">Lukitse</button>
                     }
+                    @if (item.Mode == GradingIssueMode.Single && !item.Locked)
+                    {
+                        <button class="btn btn-secondary btn-sm" type="button" @onclick="() => SplitGradeItem(item)">Jaa osakohteisiin</button>
+                    }
                     <button class="icon-action" type="button" aria-label="Poista arviointikohde: @item.Name" title="Poista arviointikohde" @onclick="() => DeleteGradeItem(item.Id)">Poista</button>
                 </div>
             </div>
+            @if (item.SubItems is { Count: > 0 })
+            {
+                <div class="subitems-row" aria-label="@item.Name: osakohteet">
+                    <div class="subitems-heading">
+                        <span>Osakohteet</span>
+                        <span>Osakohteiden keskinäinen paino on yhtä suuri (@item.EqualSubItemWeight?.ToString("0.##") % kullekin).</span>
+                    </div>
+                    @foreach (var subItem in item.SubItems)
+                    {
+                        <div class="subitem-row" @key="subItem.Id">
+                            <label for="subitem-@subItem.Id">Osakohteen kuvaus</label>
+                            <input id="subitem-@subItem.Id" class="form-control" type="text" @bind="subItem.Description" @bind:event="oninput" @bind:after="ValidateCollection" readonly="@item.Locked" aria-label="Osakohteen kuvaus" />
+                            @if (!item.Locked)
+                            {
+                                <div class="subitem-delete-group">
+                                    <button class="icon-action subitem-delete" type="button" aria-label="Poista osakohde: @subItem.Description" title="@(item.SubItems.Count <= 2 ? "Osakohteita on oltava vähintään kaksi" : "Poista osakohde")" disabled="@(item.SubItems.Count <= 2)" @onclick="() => DeleteSubItem(item, subItem.Id)">Poista</button>
+                                    @if (item.SubItems.Count <= 2)
+                                    {
+                                        <span class="minimum-children-note">Vähintään kaksi osakohdetta</span>
+                                    }
+                                </div>
+                            }
+                        </div>
+                    }
+                    @if (!item.Locked)
+                    {
+                        <div class="subitem-actions">
+                            <button class="btn btn-secondary btn-sm" type="button" @onclick="() => AddSubItem(item)">Lisää osakohde</button>
+                            <button class="btn btn-secondary btn-sm" type="button" @onclick="() => ConvertToSingle(item)">Poista jako</button>
+                        </div>
+                    }
+                </div>
+            }
         }
         @if (Items.Count == 0)
         {
@@ -98,12 +137,62 @@
 
     private static List<GradingIssue> CloneItems(IEnumerable<GradingIssue> items) => items.Select(item => new GradingIssue
     {
-        Id = item.Id, Name = item.Name, Percentage = item.Percentage, Locked = item.Locked
+        Id = item.Id, Name = item.Name, Percentage = item.Percentage, Locked = item.Locked,
+        SubItems = item.SubItems?.Select(subItem => new GradingSubItem
+        {
+            Id = subItem.Id,
+            Description = subItem.Description
+        }).ToList()
     }).ToList();
 
     private void ToggleLock(GradingIssue item)
     {
         item.Locked = !item.Locked;
+        ValidateCollection();
+    }
+
+    private void SplitGradeItem(GradingIssue item)
+    {
+        if (item.Locked || item.Mode != GradingIssueMode.Single)
+        {
+            return;
+        }
+
+        var parentName = item.Name.Trim();
+        var description = string.IsNullOrWhiteSpace(parentName) ? "Osakohde" : parentName;
+        item.SubItems =
+        [
+            new GradingSubItem { Id = _guidService.GetGuid(), Description = $"{description} – osa 1" },
+            new GradingSubItem { Id = _guidService.GetGuid(), Description = $"{description} – osa 2" }
+        ];
+        ValidateCollection();
+    }
+
+    private void AddSubItem(GradingIssue item)
+    {
+        if (item.Locked || item.SubItems is null || item.Mode != GradingIssueMode.Split) return;
+        var existingIds = Items.SelectMany(x => x.SubItems ?? []).Select(x => x.Id).ToHashSet();
+        Guid id;
+        do { id = _guidService.GetGuid(); } while (id == Guid.Empty || existingIds.Contains(id));
+        var number = item.SubItems.Count + 1;
+        var parentName = item.Name.Trim();
+        var description = string.IsNullOrWhiteSpace(parentName) ? "Osakohde" : parentName;
+        item.SubItems.Add(new GradingSubItem { Id = id, Description = $"{description} – osa {number}" });
+        ValidateCollection();
+    }
+
+    private void DeleteSubItem(GradingIssue item, Guid id)
+    {
+        if (item.Locked || item.SubItems is not { Count: > 2 }) return;
+        item.SubItems.RemoveAll(x => x.Id == id);
+        ValidateCollection();
+    }
+
+    private async Task ConvertToSingle(GradingIssue item)
+    {
+        if (item.Locked || item.SubItems is not { Count: >= 2 }) return;
+        if (!await _jsRuntime.InvokeAsync<bool>("confirm", $"Poistetaanko kohteen '{item.Name}' osakohteet ja palautetaanko se yksittäiseksi arviointikohteeksi?")) return;
+        item.SubItems = null;
         ValidateCollection();
     }
 
@@ -118,6 +207,16 @@
         var result = _gradeService.ValidateCollection(Items);
         IsValid = result.IsSuccess;
         SaveInfoText = result.ErrorText ?? string.Empty;
+        if (Items.Any(item => item.SubItems is { Count: 1 }))
+        {
+            IsValid = false;
+            SaveInfoText = "Jaetussa arviointikohteessa tulee olla vähintään kaksi osakohdetta.";
+        }
+        else if (Items.Any(item => item.SubItems?.Any(child => string.IsNullOrWhiteSpace(child.Description)) == true))
+        {
+            IsValid = false;
+            SaveInfoText = "Jokaiselle osakohteelle tarvitaan kuvaus.";
+        }
     }
 
     public async Task SaveCollection()
