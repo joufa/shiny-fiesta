@@ -1,7 +1,24 @@
-﻿@page "/"
+@page "/"
 
-<PageTitle>Home</PageTitle>
+<PageTitle>Etusivu</PageTitle>
 
-<h1>Hello, world!</h1>
+<main class="home-page" aria-labelledby="home-title">
+    <header class="home-header">
+        <p class="home-eyebrow">Grades</p>
+        <h1 id="home-title">Arviointi selkeästi</h1>
+        <p>Syötä arviointikohteet ja niiden painoarvot, anna arvosanat ja tarkastele laskettua keskiarvoa.</p>
+    </header>
 
-Welcome to your new app.
+    <section class="home-workflows" aria-label="Arvioinnin toiminnot">
+        <article class="home-workflow">
+            <h2>Arviointikohteet</h2>
+            <p>Määritä arviointikohteet ja jaa niiden painoarvot ennen laskemista.</p>
+            <a class="btn btn-secondary" href="/settings">Muokkaa asetuksia</a>
+        </article>
+        <article class="home-workflow home-workflow-primary">
+            <h2>Arvosanat</h2>
+            <p>Syötä arvosana jokaiseen arviointikohteeseen ja laske painotettu keskiarvo.</p>
+            <a class="btn btn-primary" href="/input">Syötä arvosanat</a>
+        </article>
+    </section>
+</main>

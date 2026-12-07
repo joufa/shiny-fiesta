@@ -1,101 +1,135 @@
-﻿@page "/settings"
-@using BlazorStrap
-@using BlazorStrap.V5
+@page "/settings"
 @inject IStorageService _localStorage
 @inject IGradeService _gradeService
 
 <PageTitle>Asetukset</PageTitle>
 
-<BSContainer>
-    <BSRow>
-        <BSCol Column="6">
-            <h3>Asetukset</h3>
-            <BSButton Color="BSColor.Primary" OnClick="AddUnlockedGradeItem">Lisää uusi arvosana</BSButton>
-        </BSCol>
-        <BSCol Column="6">
-            <BSBadge Color="BSColor.Warning">Muokkaus kesken</BSBadge>
-        </BSCol>
-    </BSRow>
-    <BSRow>
+<section class="settings-page" aria-labelledby="settings-title">
+    <header class="settings-header">
+        <div>
+            <h1 id="settings-title">Arvioinnin asetukset</h1>
+            <p>Määritä arviointikohteet ja niiden painoarvot.</p>
+        </div>
+        <button class="btn btn-secondary" type="button" @onclick="AddUnlockedGradeItem">Lisää arviointikohde</button>
+    </header>
+
+    <section class="settings-list" aria-label="Arviointikohteet">
+        <div class="settings-columns" aria-hidden="true">
+            <span>Arviointikohde</span><span>Painoarvo</span><span>Tila ja toiminnot</span>
+        </div>
         @foreach (var item in Items)
         {
-            <BSCol>
-                <BSCard CardType="CardType.Card" style="width: 18rem;">
-                    <BSCard CardType="CardType.Body">
-                        <BSForm Model="item" OnSubmit="OnLock">
-                            <DataAnnotationsValidator />
-                            <BSLabel>Kuvaus</BSLabel>
-                            <BSInput InputType="InputType.Text" @bind-Value="item.Name" ValidateOnInput="true" IsReadonly="item.Locked"/>
-                            <BSFeedback For="@(() => item.Name)"/>
-                            <BSLabel>Prosentti</BSLabel>
-                            <BSInput InputType="InputType.Number" @bind-Value="item.Percentage" ValidateOnInput="true" IsReadonly="item.Locked"/>
-                            <BSFeedback For="@(() => item.Percentage)" />
-                            <BSButton Color="BSColor.Primary" IsOutlined="true" IsSubmit="true">Lukitse</BSButton>
-                            <BSButton Color="BSColor.Danger" IsOutlined="true" OnClick="() => DeleteGradeItem(item.Id)">Poista</BSButton>
-                        </BSForm>
-                    </BSCard>
-                </BSCard>
-            </BSCol>
+            <div class="settings-row" @key="item.Id">
+                <div class="settings-field">
+                    <label for="name-@item.Id">Kuvaus</label>
+                    <input id="name-@item.Id" class="form-control" type="text" @bind="item.Name" @bind:event="oninput" @bind:after="ValidateCollection" readonly="@item.Locked" aria-label="Arviointikohteen kuvaus" />
+                </div>
+                <div class="settings-field percentage-field">
+                    <label for="percentage-@item.Id">Painoarvo</label>
+                    <div class="percentage-input">
+                        <input id="percentage-@item.Id" class="form-control" type="number" min="1" max="100" @bind="item.Percentage" @bind:event="oninput" @bind:after="ValidateCollection" readonly="@item.Locked" aria-label="Painoarvo prosentteina" />
+                        <span aria-hidden="true">%</span>
+                    </div>
+                </div>
+                <div class="settings-actions">
+                    <span class="lock-state @(item.Locked ? "is-locked" : "is-unlocked")">@(item.Locked ? "Lukittu" : "Muokattavissa")</span>
+                    @if (item.Locked)
+                    {
+                        <button class="btn btn-secondary btn-sm" type="button" @onclick="() => ToggleLock(item)">Avaa muokkaus</button>
+                    }
+                    else
+                    {
+                        <button class="btn btn-secondary btn-sm" type="button" @onclick="() => ToggleLock(item)">Lukitse</button>
+                    }
+                    <button class="icon-action" type="button" aria-label="Poista arviointikohde: @item.Name" title="Poista arviointikohde" @onclick="() => DeleteGradeItem(item.Id)">Poista</button>
+                </div>
+            </div>
         }
-    </BSRow>
-    <BSRow>
-        <BSCol Column="12">
-            <BSLabel>@SaveInfoText</BSLabel><br/>
-                <BSButton Color="BSColor.Primary" IsDisabled="SavingDisabled" OnClick="() => SaveCollection()">Tallenna arvosanat</BSButton>
-        </BSCol>
-    </BSRow>
-</BSContainer>
+        @if (Items.Count == 0)
+        {
+            <p class="empty-state">Arviointikohteita ei vielä ole. Lisää ensimmäinen kohde aloittaaksesi.</p>
+        }
+    </section>
 
-    @code {
+    <section class="settings-summary" aria-live="polite">
+        <div class="total-value"><span>Painoarvot yhteensä</span><strong>@TotalPercentage&nbsp;%</strong></div>
+        <div class="validation-status @(IsValid ? "status-valid" : "status-invalid")">
+            <strong>@(IsValid ? "Asetukset ovat kunnossa" : "Asetukset vaativat korjausta")</strong>
+            @if (!IsValid)
+            {
+                <span>@SaveInfoText</span>
+            }
+        </div>
+    </section>
 
-    public class LabelModel
-    {
-        public BSColor Color { get; set; }
-        public string? Text { get; set; }
-    }
+    <footer class="settings-save">
+        <div class="save-message" aria-live="polite">
+            @if (HasUnsavedChanges)
+            {
+                <strong>Muutoksia ei ole tallennettu.</strong>
+            }
+            else
+            {
+                <span>Muutokset on tallennettu.</span>
+            }
+            @if (!IsValid)
+            {
+                <span>Tallennus onnistuu, kun vähintään kolme arviointikohdetta ja 100 % painoarvo täyttyvät.</span>
+            }
+        </div>
+        <button class="btn btn-primary" type="button" disabled="@(!IsValid || !HasUnsavedChanges)" @onclick="SaveCollection">Tallenna asetukset</button>
+    </footer>
+</section>
 
-    public bool Loaded { get; set; }
+@code {
     public List<GradingIssue> Items { get; set; } = new();
+    private List<GradingIssue> SavedItems { get; set; } = new();
+    public string SaveInfoText { get; set; } = "Lisää vähintään kolme arviointikohdetta.";
+    private bool IsValid { get; set; }
+    private int TotalPercentage => Items.Sum(item => item.Percentage);
+    private bool HasUnsavedChanges => !Items.SequenceEqual(SavedItems);
 
     protected override async Task OnInitializedAsync()
     {
         Items = await _localStorage.GetGradingIssues();
-
-        Loaded = true;
-
+        SavedItems = CloneItems(Items);
+        ValidateCollection();
     }
-    public string SaveInfoText { get; set; } = "";
-    public bool SavingDisabled { get; set; } = true;
 
-    private bool ValidateContext(EditContext e)
+    private static List<GradingIssue> CloneItems(IEnumerable<GradingIssue> items) => items.Select(item => new GradingIssue
     {
-        return true;
-    }
-    private void OnLock(EditContext e)
+        Id = item.Id, Name = item.Name, Percentage = item.Percentage, Locked = item.Locked
+    }).ToList();
+
+    private void ToggleLock(GradingIssue item)
     {
-        var model = e.Model as GradingIssue;
-        var item = Items.First(x => x.Id == model?.Id);
-        item.Locked = true;
+        item.Locked = !item.Locked;
         ValidateCollection();
     }
 
     public void DeleteGradeItem(Guid id)
     {
-        Items.Remove(Items.First(x => x.Id == id));
+        Items.RemoveAll(item => item.Id == id);
         ValidateCollection();
     }
 
     public void ValidateCollection()
     {
-        var validateResult = _gradeService.ValidateCollection(Items);
-
-        SaveInfoText = validateResult.ErrorText ?? "";
-        SavingDisabled = !validateResult.IsSuccess;
+        var result = _gradeService.ValidateCollection(Items);
+        IsValid = result.IsSuccess;
+        SaveInfoText = result.ErrorText ?? string.Empty;
     }
 
     public async Task SaveCollection()
     {
+        ValidateCollection();
+        if (!IsValid || !HasUnsavedChanges)
+        {
+            return;
+        }
+
         await _localStorage.SaveGradingIssues(Items);
+        SavedItems = CloneItems(Items);
     }
 
     public void AddUnlockedGradeItem()

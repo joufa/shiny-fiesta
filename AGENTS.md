@@ -31,6 +31,7 @@
 - Nullable reference types and implicit usings are enabled in both project files. Follow existing C# and Razor style and keep validation messages consistent with the app's Finnish UI unless the task specifies otherwise.
 - Persisted grading categories use the `GradingIssue` shape and `grades.app.storage` key. Preserve both when changing storage; if a data format change is necessary, explain and implement compatibility deliberately.
 - The implemented collection rule is at least three categories totaling exactly 100. Do not rely on contradictory comments.
+- Shared visual tokens, CSS conventions, and layout guidance are documented in [docs/UI-DESIGN.md](docs/UI-DESIGN.md). Follow it when making UI changes; keep page redesigns separate from foundational styling work.
 
 ## Finding relevant code
 

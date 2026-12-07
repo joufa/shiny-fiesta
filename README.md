@@ -7,7 +7,7 @@ Grades is a standalone Blazor WebAssembly application for configuring weighted g
 - At `/settings`, add, edit, lock, and delete grading categories. A valid collection has at least three categories and percentages totaling 100.
 - At `/input`, enter a rating for each saved category. Ratings accept grades from 4 through 10, with quarter-step values such as `7,25`. The page displays the weighted result, calculation, and unweighted result.
 - Categories are stored in the browser's local storage. There is no server-side API or account-based synchronization in this repository.
-- `/` currently displays the default `Hello, world!` starter content.
+- At `/`, choose whether to edit grading settings or enter grades.
 
 ## Technology
 
@@ -65,6 +65,6 @@ The launch settings define HTTP at `http://localhost:5172` and HTTPS at `https:/
 ## Limitations visible in the source
 
 - There is no backend, user account, or cross-device data sync.
-- The root page remains starter content; grading is accessed through `/input` and configuration through `/settings`.
+- Browser viewport and accessibility-tree verification could not be completed in the final UI review because the browser access host was unavailable. Source-level review confirmed labels and named actions, and identified 32px settings actions and English validation errors; both were corrected. The delete and lock actions now have 44px targets, and rating validation messages are Finnish.
 - The settings validator requires at least three categories despite a comment in `GradeService` saying `at least 2`. The implemented condition is authoritative.
 - Empty category lists are not persisted by `StorageService`, so saving an empty list does not clear a previously stored list.

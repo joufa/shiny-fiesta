@@ -1,66 +1,102 @@
-﻿@page "/input"
-@using BlazorStrap
-@using BlazorStrap.V5
+@page "/input"
 @using System.ComponentModel.DataAnnotations
 @inject IStorageService _localStorage
-@inject IGradeService _gradeService;
+@inject IGradeService _gradeService
 
+<PageTitle>Arvosanat</PageTitle>
 
 @if (_isLoading)
 {
-    <BSContainer>
-        <BSRow>
-            <BSCol Column="12">
-                <BSSpinner Color="BSColor.Primary" />
-            </BSCol>
-        </BSRow>
-    </BSContainer>
+    <p class="grade-loading" role="status">Ladataan arviointikohteita…</p>
 }
 else
 {
-    <BSContainer>
-        <BSRow>
-            <BSCol Column="6">
-                <h3>Arvosana</h3>
-            </BSCol>
-        </BSRow>
-        <BSRow>
-            <BSCol Column="6">
-                <BSCard CardType="CardType.Card" style="width: 18rem;">
-                    <BSCard CardType="CardType.Body">
-                        <BSForm Model="_gradeInputCollection" EditContext="_ctx" OnSubmit="OnCalculate" OnReset="OnReset">
-                            <DataAnnotationsValidator />
-                            @foreach (var item in _gradeInputCollection.Items)
-                             {
-                                 <BSLabel>@item.Label</BSLabel>
-                                 <BSInput InputType="InputType.Text" @bind-Value="item.Rating" ValidateOnChange="true" ValidateOnInput="true"/>
-                                 <BSFeedback For="@(() => item.Rating)" />
-                             }
-                            <BSButton Color="BSColor.Primary" IsOutlined="true" IsSubmit="true">Laske</BSButton>
-                            <BSButton Color="BSColor.Danger" IsOutlined="true" IsReset="true">Tyhjennä</BSButton>
-                        </BSForm>
-                    </BSCard>
-                </BSCard>
-            </BSCol>
-            <BSCol Column="6">
-                @if (_isGradeVisible)
-                {
-                    <h1>@_grade?.WeightedGrade</h1>
-                    <p>@_grade?.Calculations.WeightedAverageCalculation</p>
-                    <p>Ilman painotuksia <em>@_grade?.RegularGrade</em></p>
-                }
-            </BSCol>
-        </BSRow>
-    </BSContainer>
-}
+    <main class="grade-page" aria-labelledby="grade-title">
+        <header class="grade-header">
+            <div>
+                <h1 id="grade-title">Arvosanat</h1>
+                <p>Syötä arvosana jokaiseen arviointikohteeseen. Painoarvo vaikuttaa painotettuun keskiarvoon.</p>
+            </div>
+        </header>
 
+        @if (_gradeInputCollection.Items.Count == 0)
+        {
+            <section class="grade-empty" role="status">
+                <h2>Arviointikohteita ei ole</h2>
+                <p>Lisää arviointikohteet ja niiden painoarvot asetuksissa ennen arvosanojen laskemista.</p>
+                <a class="btn btn-secondary" href="/settings">Avaa asetukset</a>
+            </section>
+        }
+        else
+        {
+            <div class="grade-layout">
+                <section class="grade-entry" aria-labelledby="entry-title">
+                    <h2 id="entry-title">Arviointikohteet</h2>
+                    <p class="grade-hint" id="grade-hint">Arvosanat 4–10. Desimaalit hyväksytään pilkulla tai pisteellä, esimerkiksi 8,5.</p>
+
+                    <EditForm EditContext="_ctx" OnSubmit="OnCalculate" FormName="grade-input">
+                        <DataAnnotationsValidator />
+                        <div class="grade-columns" aria-hidden="true">
+                            <span>Arviointikohde</span><span>Painoarvo</span><span>Arvosana</span>
+                        </div>
+                        <div class="grade-rows">
+                            @for (var index = 0; index < _gradeInputCollection.Items.Count; index++)
+                            {
+                                var item = _gradeInputCollection.Items[index];
+                                var inputId = $"grade-{index}";
+                                <div class="grade-row" @key="item">
+                                    <label class="grade-item-label" for="@inputId">@item.Label</label>
+                                    <span class="grade-weight">@item.Percentage&nbsp;%</span>
+                                    <div class="grade-value-field">
+                                        <InputText id="@inputId" class="form-control" @bind-Value="item.Rating" aria-describedby="grade-hint" inputmode="decimal" autocomplete="off" />
+                                        <ValidationMessage For="@(() => item.Rating)" />
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                        @if (_showValidationFeedback && !_isGradeVisible)
+                        {
+                            <p class="grade-feedback" role="alert">@ValidationFeedback</p>
+                        }
+                        <div class="grade-actions">
+                            <button class="btn btn-primary" type="submit">Laske arvosana</button>
+                            <button class="btn btn-secondary" type="button" @onclick="OnReset">Tyhjennä arvosanat</button>
+                        </div>
+                    </EditForm>
+                </section>
+
+                <section class="grade-result" aria-labelledby="result-title" aria-live="polite">
+                    <h2 id="result-title">Laskettu tulos</h2>
+                    @if (_isGradeVisible && _grade is not null)
+                    {
+                        <div class="result-primary">
+                            <span>Painotettu arvosana</span>
+                            <strong>@_grade.WeightedGrade</strong>
+                        </div>
+                        <p class="result-calculation">Painotettu keskiarvo: @_grade.Calculations.WeightedAverageCalculation</p>
+                        <p class="result-regular">Ilman painotuksia <strong>@_grade.RegularGrade</strong></p>
+                    }
+                    else
+                    {
+                        <p class="result-placeholder">Tulos näkyy tässä, kun olet syöttänyt kaikki arvosanat ja valinnut Laske arvosana.</p>
+                    }
+                </section>
+            </div>
+        }
+    </main>
+}
 
 @code {
     private bool _isLoading = true;
     private GradeInputCollection _gradeInputCollection = new([]);
     private bool _isGradeVisible;
+    private bool _showValidationFeedback;
     private EditContext? _ctx;
     private GradeResponse? _grade;
+
+    private string ValidationFeedback => _ctx?.GetValidationMessages().Any() == true
+        ? "Tarkista arvosanat: korjaa virheelliset arvot ja täytä jokainen arviointikohde."
+        : "Syötä arvosana jokaiseen arviointikohteeseen ennen laskemista.";
 
     protected override async Task OnInitializedAsync()
     {
@@ -73,34 +109,32 @@ else
     private class GradeInputCollection
     {
         public List<GradeInputModel> Items { get; set; }
-
-        public GradeInputCollection(params GradeInputModel[] items)
-        {
-            Items = items.ToList();
-        }
+        public GradeInputCollection(params GradeInputModel[] items) => Items = items.ToList();
     }
-    public void OnReset(IBSForm bSForm)
+
+    private void OnReset()
     {
-        bSForm.Reset();
+        foreach (var item in _gradeInputCollection.Items)
+        {
+            item.Rating = string.Empty;
+        }
+        _ctx = new EditContext(_gradeInputCollection);
         _isGradeVisible = false;
+        _showValidationFeedback = false;
         _grade = null;
     }
 
-    public void OnCalculate(EditContext e)
+    private void OnCalculate(EditContext context)
     {
-        if (e.Validate())
+        _showValidationFeedback = true;
+        if (!context.Validate())
         {
-            _isGradeVisible = true;
-            var model = _ctx?.Model as GradeInputCollection;
-            
-            if (model == null || model.Items == null)
-            {
-                return;
-            }
-
-            var response = _gradeService.GetGrade(model.Items);
-            _grade = response;
+            _isGradeVisible = false;
+            _grade = null;
+            return;
         }
+
+        _grade = _gradeService.GetGrade(_gradeInputCollection.Items);
+        _isGradeVisible = true;
     }
-   
 }

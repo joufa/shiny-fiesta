@@ -10,12 +10,12 @@ namespace Grades
         {
             if (value == null)
             {
-                return new ValidationResult("No value provided.");
+                return new ValidationResult("Syötä arvosana.");
             }
 
             if (!(value is string stringValue))
             {
-                return new ValidationResult("The input must be a string.");
+                return new ValidationResult("Arvosanan tulee olla numero.");
             }
 
             if (IsValidNumber(stringValue))
@@ -24,7 +24,7 @@ namespace Grades
             }
             else
             {
-                return new ValidationResult("Invalid input. Accepted values are single numbers from 4-10 or a decimal with values after the comma: 25, 50, 75.");
+                return new ValidationResult("Anna arvosana väliltä 4–10. Desimaaliosan tulee olla 25, 50 tai 75, esimerkiksi 8,5.");
             }
         }
 

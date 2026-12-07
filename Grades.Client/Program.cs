@@ -1,5 +1,4 @@
 using Blazored.LocalStorage;
-using BlazorStrap;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.AspNetCore.Components.WebAssembly.Hosting;
 
@@ -20,8 +19,6 @@ namespace Grades.Client
             builder.Services.AddScoped<IStorageService, StorageService>();
 
             builder.Services.AddBlazoredLocalStorage();
-            builder.Services.AddBlazorStrap();
-
             await builder.Build().RunAsync();
         }
     }
