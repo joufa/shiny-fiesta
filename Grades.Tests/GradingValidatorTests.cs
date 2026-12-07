@@ -30,9 +30,13 @@ namespace Grades.Tests
         [TestCase("4,26")]
         [TestCase("3")]
         [TestCase("10,25")]
+        [TestCase("3,25")]
+        [TestCase("3.50")]
+        [TestCase("11,75")]
+        [TestCase("4e0")]
         [TestCase(null)]
         [TestCase("")]
-        public void Validate_Failure(string input)
+        public void Validate_Failure(object? input)
         {
             var result = _validator.IsValid(input);
             Assert.That(result, Is.EqualTo(false));

@@ -26,5 +26,18 @@ namespace Grades.Tests
             };
             var xx = _gradeService.GetGrade(model);
         }
+
+        [Test]
+        public void GetGrade_UsesWeightedAndRegularAveragesBeforeQuarterRounding()
+        {
+            var result = _gradeService.GetGrade(new List<GradeInputModel>
+            {
+                new("Math", 40) { Rating = "8.25" },
+                new("Science", 60) { Rating = "7" }
+            });
+
+            Assert.That(result.WeightedGrade, Is.EqualTo("7 ½"));
+            Assert.That(result.RegularGrade, Is.EqualTo("8-"));
+        }
     }
 }

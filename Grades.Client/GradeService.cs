@@ -51,7 +51,7 @@ namespace Grades
 
         public ValidateResult ValidateCollection(List<GradingIssue> gradingIssues)
         {
-            // Has to be at least 2
+            // Has to be at least 3
             if (gradingIssues.Count < 3)
             {
                 return new ValidateResult(false, "Lisää enemmän arvosanatyyppejä");
