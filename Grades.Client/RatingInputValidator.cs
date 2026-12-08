@@ -1,5 +1,4 @@
 ﻿using System.ComponentModel.DataAnnotations;
-using System.Globalization;
 
 namespace Grades
 {
@@ -10,55 +9,23 @@ namespace Grades
         {
             if (value == null)
             {
-                return new ValidationResult("No value provided.");
+                return new ValidationResult("Syötä arvosana.");
             }
 
             if (!(value is string stringValue))
             {
-                return new ValidationResult("The input must be a string.");
+                return new ValidationResult("Arvosanan tulee olla numero.");
             }
 
-            if (IsValidNumber(stringValue))
+            if (GradeParser.TryParse(stringValue, out _))
             {
                 return ValidationResult.Success;
             }
             else
             {
-                return new ValidationResult("Invalid input. Accepted values are single numbers from 4-10 or a decimal with values after the comma: 25, 50, 75.");
+                return new ValidationResult(GradeParser.ErrorMessage);
             }
         }
 
-        private static bool IsValidNumber(string input)
-        {
-            input = input.Replace(',', '.');
-            // Try parsing the input as a decimal
-            if (decimal.TryParse(input, NumberStyles.Any, CultureInfo.InvariantCulture, out decimal number))
-            {
-                var integerPart = (int)number;
-                decimal fractionalPart = number % 1;
-
-                bool isIntergerOk = false;
-
-                // Check if the decimal is within the range 4-10
-                if (integerPart >= 4 && integerPart <= 10)
-                {
-                    isIntergerOk = true;
-                }
-
-                if (isIntergerOk && fractionalPart == 0)
-                {
-                    return true;
-                }
-
-                if (integerPart == 10 && fractionalPart != 0)
-                {
-                    return false;
-                }
-
-                return isIntergerOk && fractionalPart == 0.25m || fractionalPart == 0.50m || fractionalPart == 0.75m;
-            }
-
-            return false;
-        }
     }
 }
